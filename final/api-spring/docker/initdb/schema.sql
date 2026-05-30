@@ -1,0 +1,19 @@
+CREATE TABLE IF NOT EXISTS tipo (
+    id SERIAL PRIMARY KEY,
+    tipo VARCHAR(50) NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS calendario (
+    id SERIAL PRIMARY KEY,
+    fecha DATE NOT NULL,
+    id_tipo BIGINT NOT NULL REFERENCES tipo(id),
+    descripcion VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usuario (
+    id SERIAL PRIMARY KEY,
+    usuario VARCHAR(50) NOT NULL UNIQUE,
+    nombre VARCHAR(100) NOT NULL,
+    clave VARCHAR(100) NOT NULL,
+    roles VARCHAR(50)
+);

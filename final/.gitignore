@@ -1,0 +1,23 @@
+# Dependencias
+node_modules/
+target/
+
+# Entorno
+.env
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# SO
+.DS_Store
+Thumbs.db
+
+# Maven
+.mvn/wrapper/maven-wrapper.jar
+
+# Docker volumes locales
+mongo_data/
+postgres_data/

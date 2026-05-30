@@ -1,0 +1,99 @@
+version: '3.8'
+
+networks:
+  redfestivos:
+    driver: bridge
+
+services:
+  mongodb:
+    image: mongo:6
+    container_name: mongodb
+    networks:
+      - redfestivos
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./api-express/iniciar.js:/docker-entrypoint-initdb.d/iniciar.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  postgresql:
+    image: postgres:15
+    container_name: postgresql
+    networks:
+      - redfestivos
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: calendario
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sa
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./api-spring/docker/initdb/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./api-spring/docker/initdb/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d calendario"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  api-express:
+    build: ./api-express
+    image: api-festivos:latest
+    container_name: api-express
+    networks:
+      - redfestivos
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongodb:27017/festivos
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  api-spring:
+    build: ./api-spring
+    image: api-calendario:latest
+    container_name: api-spring
+    networks:
+      - redfestivos
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      api-express:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql:5432/calendario
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: sa
+      FESTIVOS_API_URL: http://api-express:3000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  postgres_data:

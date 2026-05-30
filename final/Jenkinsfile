@@ -1,0 +1,110 @@
+pipeline {
+    agent any
+
+    environment {
+        REPO_URL = 'https://github.com/TU_USUARIO/TU_REPOSITORIO.git'
+        BRANCH = 'main'
+        DOCKER_IMAGE_EXPRESS = 'api-festivos:latest'
+        DOCKER_IMAGE_SPRING = 'api-calendario:latest'
+        NETWORK_NAME = 'redfestivos'
+        COMPOSE_PROJECT_NAME = 'microservicios-festivos'
+    }
+
+    triggers {
+        githubPush()
+    }
+
+    stages {
+        stage('Clonar repositorio') {
+            steps {
+                git branch: "${BRANCH}",
+                    credentialsId: 'github-credentials',
+                    url: "${REPO_URL}"
+            }
+        }
+
+        stage('Pruebas unitarias Express') {
+            steps {
+                dir('api-express') {
+                    sh 'npm install --production=false'
+                    sh 'npm test'
+                }
+            }
+        }
+
+        stage('Construir imagenes Docker') {
+            steps {
+                sh 'docker build -t ${DOCKER_IMAGE_EXPRESS} ./api-express'
+                sh 'docker build -t ${DOCKER_IMAGE_SPRING} ./api-spring'
+            }
+        }
+
+        stage('Detener contenedores anteriores') {
+            steps {
+                sh '''
+                    docker compose down --remove-orphans || true
+                    docker rm -f mongodb postgresql api-express api-spring || true
+                '''
+            }
+        }
+
+        stage('Desplegar contenedores') {
+            steps {
+                sh '''
+                    docker network inspect ${NETWORK_NAME} >/dev/null 2>&1 || docker network create ${NETWORK_NAME}
+                    docker compose up -d --build
+                '''
+            }
+        }
+
+        stage('Esperar servicios') {
+            steps {
+                sh '''
+                    echo "Esperando healthchecks..."
+                    sleep 45
+                    docker compose ps
+                '''
+            }
+        }
+
+        stage('Pruebas de humo') {
+            steps {
+                sh '''
+                    set -e
+                    curl -sf http://localhost:3000/health
+                    curl -sf http://localhost:8080/health
+
+                    TOKEN=$(curl -sf -X POST http://localhost:8080/api/usuarios/login \
+                      -H "Content-Type: application/json" \
+                      -d '{"usuario":"admin","clave":"123"}' \
+                      | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
+
+                    if [ -z "$TOKEN" ]; then
+                      echo "Error: no se obtuvo token JWT"
+                      exit 1
+                    fi
+
+                    curl -sf http://localhost:3000/api/festivos/2024 | grep -q festivo
+                    curl -sf -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/calendario/festivos/2024 | grep -q festivo
+                    curl -sf -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/calendario/generar/2024 | grep -q true
+                    curl -sf -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/calendario/listar/2024 | grep -q fecha
+
+                    echo "Pruebas de humo completadas exitosamente"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Despliegue completado exitosamente.'
+        }
+        failure {
+            echo 'El pipeline fallo. Revise los logs de Jenkins y Docker.'
+            sh 'docker compose logs --tail=50 || true'
+        }
+        always {
+            sh 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"'
+        }
+    }
+}

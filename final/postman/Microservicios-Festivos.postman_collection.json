@@ -1,0 +1,134 @@
+{
+  "info": {
+    "name": "Microservicios Festivos y Calendario",
+    "description": "Colección Postman para probar API Express (Festivos) y API Spring (Calendario)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "expressUrl", "value": "http://localhost:3000" },
+    { "key": "springUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "anio", "value": "2024" }
+  ],
+  "item": [
+    {
+      "name": "API Express - Festivos",
+      "item": [
+        {
+          "name": "Health Check Express",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/health"
+          }
+        },
+        {
+          "name": "Validar fecha festiva",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/api/festivos/validar/{{anio}}-01-01"
+          }
+        },
+        {
+          "name": "Validar fecha no festiva",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/api/festivos/validar/{{anio}}-01-02"
+          }
+        },
+        {
+          "name": "Validar fecha invalida (400)",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/api/festivos/validar/{{anio}}-02-30"
+          }
+        },
+        {
+          "name": "Listar festivos del anio",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/api/festivos/{{anio}}"
+          }
+        },
+        {
+          "name": "Verificar (compatibilidad)",
+          "request": {
+            "method": "GET",
+            "url": "{{expressUrl}}/api/festivos/verificar/{{anio}}/1/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "API Spring - Calendario",
+      "item": [
+        {
+          "name": "Health Check Spring",
+          "request": {
+            "method": "GET",
+            "url": "{{springUrl}}/health"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) {",
+                  "  pm.collectionVariables.set('token', json.token);",
+                  "  pm.test('Token generado', function () { pm.expect(json.token).to.be.a('string'); });",
+                  "} else {",
+                  "  pm.test('Credenciales invalidas', function () { pm.expect.fail('No se obtuvo token'); });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"admin\",\n  \"clave\": \"123\"\n}"
+            },
+            "url": "{{springUrl}}/api/usuarios/login"
+          }
+        },
+        {
+          "name": "Obtener festivos via Spring",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{springUrl}}/api/calendario/festivos/{{anio}}"
+          }
+        },
+        {
+          "name": "Generar calendario",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{springUrl}}/api/calendario/generar/{{anio}}"
+          }
+        },
+        {
+          "name": "Listar calendario",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{springUrl}}/api/calendario/listar/{{anio}}"
+          }
+        },
+        {
+          "name": "Sin token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{springUrl}}/api/calendario/listar/{{anio}}"
+          }
+        }
+      ]
+    }
+  ]
+}
